@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>IMDB Sentiment Analysis System</title>
+  <meta name="description" content="Paste any IMDB movie URL and let AI analyse all reviews to give you a watchability verdict."/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="/static/style.css"/>
+</head>
+<body>
+
+<!-- Subtle background grid -->
+<div class="bg-grid"></div>
+
+<div class="page-wrap">
+
+  <!-- ── Hero Header ──────────────────────────────────────────────────── -->
+  <header class="hero">
+    <div class="hero-badge">🤖 AI-Powered</div>
+    <h1 class="hero-title">IMDB Sentiment Analysis System</h1>
+    <p class="hero-sub">Paste any IMDB movie URL — we'll scrape the reviews and tell you if it's worth your time.</p>
+  </header>
+
+  <!-- ── URL Input Card ────────────────────────────────────────────────── -->
+  <section class="card input-card">
+    <label class="input-label" for="urlInput">🔗 IMDB Movie URL</label>
+    <div class="input-row" id="inputRow">
+      <input
+        type="text"
+        id="urlInput"
+        class="url-input"
+        placeholder="https://www.imdb.com/title/tt0816692/"
+        autocomplete="off"
+      />
+      <button id="analyseBtn" class="btn-primary" onclick="analyseMovie()">
+        <span id="btnText">Analyse</span>
+        <span id="btnSpinner" class="spinner hidden"></span>
+      </button>
+    </div>
+
+    <!-- Suggested Movies -->
+    <div class="suggested-movies" style="margin-top: 15px; text-align: center;">
+      <p style="font-size: 0.9em; color: #a0a0a0; margin-bottom: 8px;">Quick Try:</p>
+      <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+        <button class="btn-secondary" style="font-size: 0.8em; padding: 6px 12px;" onclick="document.getElementById('urlInput').value='https://www.imdb.com/title/tt0111161/'">The Shawshank Redemption</button>
+        <button class="btn-secondary" style="font-size: 0.8em; padding: 6px 12px;" onclick="document.getElementById('urlInput').value='https://www.imdb.com/title/tt0068646/'">The Godfather</button>
+        <button class="btn-secondary" style="font-size: 0.8em; padding: 6px 12px;" onclick="document.getElementById('urlInput').value='https://www.imdb.com/title/tt0468569/'">The Dark Knight</button>
+      </div>
+    </div>
+
+    <div class="divider"><span>or test with a single review</span></div>
+
+    <div class="manual-row">
+      <textarea
+        id="manualText"
+        class="manual-input"
+        placeholder="Paste any review text here…"
+        rows="3"
+      ></textarea>
+      <button class="btn-secondary" onclick="analyseManual()">Quick Analyse</button>
+    </div>
+    <div id="manualResult" class="manual-result hidden"></div>
+  </section>
+
+  <!-- ── Error Box ──────────────────────────────────────────────────────── -->
+  <div id="errorBox" class="error-box hidden"></div>
+
+  <!-- ── Loading ───────────────────────────────────────────────────────── -->
+  <section id="loadingSection" class="hidden loading-section">
+    <div class="loading-inner">
+      <div class="pulse-ring"></div>
+      <div class="loading-text">Analysing reviews…</div>
+      <div class="loading-sub">Bypassing IMDB WAF & extracting reviews... (10–30 s)</div>
+      <div class="loading-steps">
+        <span class="step active" id="step1">📡 Fetching page</span>
+        <span class="step-arrow">→</span>
+        <span class="step" id="step2">🔍 Extracting reviews</span>
+        <span class="step-arrow">→</span>
+        <span class="step" id="step3">🧠 Running model</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Results ────────────────────────────────────────────────────────── -->
+  <!-- ── Fallback Notice removed ─ errors now shown in errorBox ──────── -->
+
+  <section id="resultsSection" class="hidden">
+
+    <!-- Verdict banner -->
+    <div class="verdict-banner" id="verdictBanner">
+      <span id="verdictEmoji" class="verdict-emoji"></span>
+      <div>
+        <div id="verdictText" class="verdict-text"></div>
+        <div id="movieTitle" class="verdict-movie"></div>
+      </div>
+      <a id="imdbLink" href="#" target="_blank" rel="noopener" class="imdb-btn">View on IMDB →</a>
+    </div>
+
+    <!-- Stats row -->
+    <div class="stats-row">
+      <div class="stat-card stat-green">
+        <div class="stat-num" id="posCount"></div>
+        <div class="stat-lbl">Positive</div>
+      </div>
+      <div class="stat-card stat-red">
+        <div class="stat-num" id="negCount"></div>
+        <div class="stat-lbl">Negative</div>
+      </div>
+      <div class="stat-card stat-blue">
+        <div class="stat-num" id="totalCount"></div>
+        <div class="stat-lbl">Total Reviews</div>
+      </div>
+      <div class="stat-card stat-gold">
+        <div class="stat-num" id="avgScore"></div>
+        <div class="stat-lbl">Avg Confidence</div>
+      </div>
+    </div>
+
+    <!-- Sentiment bar -->
+    <div class="bar-card">
+      <div class="bar-labels">
+        <span class="lbl-pos" id="posLabel"></span>
+        <span class="lbl-neg" id="negLabel"></span>
+      </div>
+      <div class="sent-bar">
+        <div class="bar-pos" id="barPos"></div>
+        <div class="bar-neg" id="barNeg"></div>
+      </div>
+      <div class="bar-legend">
+        <span>😊 Positive</span>
+        <span>😞 Negative</span>
+      </div>
+    </div>
+
+    <!-- Review list -->
+    <div class="reviews-header">
+      <h2 class="reviews-title">Individual Reviews</h2>
+      <div class="filter-row">
+        <button class="filter-btn active" onclick="filterReviews('all', this)">All</button>
+        <button class="filter-btn" onclick="filterReviews('Positive', this)">😊 Positive</button>
+        <button class="filter-btn" onclick="filterReviews('Negative', this)">😞 Negative</button>
+      </div>
+    </div>
+
+    <div id="reviewsList" class="reviews-list"></div>
+
+    <!-- Re-analyse button -->
+    <div class="reanalyse-wrap">
+      <button class="btn-secondary" onclick="resetUI()">← Analyse Another Movie</button>
+    </div>
+
+  </section>
+
+</div><!-- /page-wrap -->
+
+<script>
+  let allReviews = [];
+
+  /* ── Loading step animator ─────────────────────────────────────────── */
+  let stepTimer = null;
+  function startStepAnimation() {
+    const steps = ['step1','step2','step3'];
+    let i = 0;
+    steps.forEach(s => document.getElementById(s).classList.remove('active','done'));
+    document.getElementById('step1').classList.add('active');
+    stepTimer = setInterval(() => {
+      document.getElementById(steps[i]).classList.remove('active');
+      document.getElementById(steps[i]).classList.add('done');
+      i++;
+      if (i < steps.length) document.getElementById(steps[i]).classList.add('active');
+      else clearInterval(stepTimer);
+    }, 5000);
+  }
+  function stopStepAnimation() { clearInterval(stepTimer); }
+
+  /* ── Main analyse ──────────────────────────────────────────────────── */
+  async function analyseMovie() {
+    const url = document.getElementById('urlInput').value.trim();
+    if (!url) { showError('Please enter an IMDB URL.'); return; }
+
+    setLoading(true);
+    hideResults();
+    document.getElementById('loadingSection').classList.remove('hidden');
+    startStepAnimation();
+
+    try {
+      const res  = await fetch('/analyze', {
+        method : 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body   : JSON.stringify({url})
+      });
+      const data = await res.json();
+      document.getElementById('loadingSection').classList.add('hidden');
+      stopStepAnimation();
+      if (!res.ok) { showError(data.error || 'Something went wrong.'); return; }
+      renderResults(data);
+    } catch (e) {
+      document.getElementById('loadingSection').classList.add('hidden');
+      stopStepAnimation();
+      showError('Network error — is the Flask server running?');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  /* ── Manual quick analyse ──────────────────────────────────────────── */
+  async function analyseManual() {
+    const text = document.getElementById('manualText').value.trim();
+    if (!text) return;
+    const box = document.getElementById('manualResult');
+    box.textContent = 'Analysing…';
+    box.classList.remove('hidden','pos-result','neg-result');
+
+    const res = await fetch('/manual', {
+      method : 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body   : JSON.stringify({text})
+    });
+    const d = await res.json();
+    if (d.error) { box.textContent = d.error; return; }
+
+    const icon = d.label === 'Positive' ? '😊' : '😞';
+    box.innerHTML = `${icon} <strong>${d.label}</strong> — ${d.confidence}% confidence
+      <span class="mini-bar"><span style="width:${d.positive_prob}%;background:var(--green)"></span></span>
+      Positive: ${d.positive_prob}% &nbsp;|&nbsp; Negative: ${d.negative_prob}%`;
+    box.classList.add(d.label === 'Positive' ? 'pos-result' : 'neg-result');
+  }
+
+  /* ── Render results ────────────────────────────────────────────────── */
+  function renderResults(d) {
+    document.getElementById('resultsSection').classList.remove('hidden');
+
+    // Verdict banner
+    const banner = document.getElementById('verdictBanner');
+    banner.className = 'verdict-banner verdict-' + d.verdict_cls;
+    document.getElementById('verdictEmoji').textContent = d.emoji;
+    document.getElementById('verdictText').textContent  = d.verdict;
+    document.getElementById('movieTitle').textContent   = d.title;
+    document.getElementById('imdbLink').href = d.imdb_url || '#';
+    document.getElementById('imdbLink').textContent = 'View on IMDB →';
+
+    // Stats
+    document.getElementById('posCount').textContent   = d.pos_count;
+    document.getElementById('negCount').textContent   = d.neg_count;
+    document.getElementById('totalCount').textContent = d.total;
+    document.getElementById('avgScore').textContent   = d.avg_pos_prob + '%';
+
+    // Bar (animate after paint)
+    requestAnimationFrame(() => {
+      document.getElementById('barPos').style.width = d.pos_pct + '%';
+      document.getElementById('barNeg').style.width = d.neg_pct + '%';
+    });
+    document.getElementById('posLabel').textContent = d.pos_pct + '% Positive';
+    document.getElementById('negLabel').textContent = d.neg_pct + '% Negative';
+
+    // Reviews
+    allReviews = d.reviews;
+    renderCards(allReviews);
+
+    // Scroll to results
+    document.getElementById('resultsSection').scrollIntoView({behavior:'smooth', block:'start'});
+  }
+
+  function renderCards(reviews) {
+    const list = document.getElementById('reviewsList');
+    list.innerHTML = '';
+    if (!reviews.length) {
+      list.innerHTML = '<p class="no-reviews">No reviews match this filter.</p>';
+      return;
+    }
+    reviews.forEach((r, i) => {
+      const card = document.createElement('div');
+      card.className = 'review-card ' + (r.label === 'Positive' ? 'rev-pos' : 'rev-neg');
+      card.style.animationDelay = (i * 0.05) + 's';
+      card.innerHTML = `
+        <div class="rev-head">
+          <span class="rev-badge ${r.label === 'Positive' ? 'badge-pos' : 'badge-neg'}">
+            ${r.label === 'Positive' ? '😊' : '😞'} ${r.label}
+          </span>
+          <span class="rev-conf">${r.confidence}% confident</span>
+        </div>
+        <p class="rev-text">${escapeHtml(r.text)}</p>
+        <div class="rev-bar-row">
+          <span class="rev-pct-pos">😊 ${r.positive_prob}%</span>
+          <div class="mini-bar">
+            <span style="width:${r.positive_prob}%;background:var(--green)"></span>
+          </div>
+          <span class="rev-pct-neg">😞 ${r.negative_prob}%</span>
+        </div>`;
+      list.appendChild(card);
+    });
+  }
+
+  function filterReviews(type, btn) {
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    renderCards(type === 'all' ? allReviews : allReviews.filter(r => r.label === type));
+  }
+
+  /* ── Helpers ───────────────────────────────────────────────────────── */
+  function showError(msg) {
+    const box = document.getElementById('errorBox');
+    box.innerHTML = '⚠️ ' + msg;
+    box.classList.remove('hidden');
+    box.scrollIntoView({behavior:'smooth', block:'center'});
+  }
+
+  function hideResults() {
+    ['errorBox','resultsSection'].forEach(id =>
+      document.getElementById(id).classList.add('hidden'));
+  }
+
+  function resetUI() {
+    hideResults();
+    document.getElementById('urlInput').value = '';
+    document.getElementById('urlInput').focus();
+    window.scrollTo({top:0, behavior:'smooth'});
+  }
+
+  function setLoading(on) {
+    const btn = document.getElementById('analyseBtn');
+    document.getElementById('btnText').classList.toggle('hidden', on);
+    document.getElementById('btnSpinner').classList.toggle('hidden', !on);
+    btn.disabled = on;
+    document.getElementById('inputRow').classList.toggle('loading-active', on);
+  }
+
+  function escapeHtml(t) {
+    return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  /* ── Enter key ─────────────────────────────────────────────────────── */
+  document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('urlInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') analyseMovie();
+    });
+  });
+</script>
+</body>
+</html>
